@@ -1,0 +1,1258 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Procedural 3D Asset Generator</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            overflow-x: hidden;
+        }
+        .container {
+            display: flex;
+            height: 100vh;
+        }
+        .sidebar {
+            width: 350px;
+            background: rgba(255, 255, 255, 0.1);
+            backdrop-filter: blur(10px);
+            border-right: 1px solid rgba(255, 255, 255, 0.2);
+            padding: 20px;
+            overflow-y: auto;
+            box-shadow: 0 0 30px rgba(0, 0, 0, 0.3);
+        }
+        .main-content {
+            flex: 1;
+            position: relative;
+            display: flex;
+            flex-direction: column;
+        }
+        .header {
+            background: rgba(0, 0, 0, 0.3);
+            padding: 20px;
+            text-align: center;
+            backdrop-filter: blur(10px);
+        }
+        .header h1 {
+            font-size: 2.5em;
+            margin-bottom: 10px;
+            background: linear-gradient(45deg, #ff6b6b, #4ecdc4, #45b7d1);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            background-clip: text;
+            animation: glow 2s ease-in-out infinite alternate;
+        }
+        @keyframes glow {
+            from { filter: brightness(1); }
+            to { filter: brightness(1.3); }
+        }
+        .canvas-container {
+            flex: 1;
+            position: relative;
+            background: linear-gradient(135deg, #434343 0%, #000000 100%);
+            border: 2px solid rgba(255, 255, 255, 0.1);
+            border-radius: 10px;
+            margin: 10px;
+            overflow: hidden;
+        }
+        #threejs-canvas {
+            width: 100%;
+            height: 100%;
+            display: block;
+            border-radius: 8px;
+        }
+        .controls-section {
+            background: rgba(255, 255, 255, 0.05);
+            border-radius: 15px;
+            padding: 20px;
+            margin-bottom: 20px;
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            transition: all 0.3s ease;
+        }
+        .controls-section:hover {
+            background: rgba(255, 255, 255, 0.08);
+            transform: translateY(-2px);
+            box-shadow: 0 10px 25px rgba(0, 0, 0, 0.2);
+        }
+        .controls-section h3 {
+            color: #4ecdc4;
+            margin-bottom: 15px;
+            font-size: 1.3em;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+        }
+        .control-group {
+            margin-bottom: 15px;
+        }
+        .control-group label {
+            display: block;
+            margin-bottom: 5px;
+            font-size: 0.9em;
+            color: #e0e0e0;
+            font-weight: 500;
+        }
+        .control-group input[type="range"] {
+            width: 100%;
+            height: 6px;
+            background: rgba(255, 255, 255, 0.2);
+            border-radius: 3px;
+            outline: none;
+            transition: all 0.3s ease;
+        }
+        .control-group input[type="range"]::-webkit-slider-thumb {
+            appearance: none;
+            width: 18px;
+            height: 18px;
+            background: linear-gradient(45deg, #ff6b6b, #4ecdc4);
+            border-radius: 50%;
+            cursor: pointer;
+            transition: all 0.2s ease;
+        }
+        .control-group input[type="range"]::-webkit-slider-thumb:hover {
+            transform: scale(1.2);
+            box-shadow: 0 0 15px rgba(78, 205, 196, 0.5);
+        }
+        .control-group select {
+            width: 100%;
+            padding: 10px;
+            background: rgba(255, 255, 255, 0.1);
+            border: 1px solid rgba(255, 255, 255, 0.2);
+            border-radius: 8px;
+            color: white;
+            font-size: 0.9em;
+            outline: none;
+            transition: all 0.3s ease;
+        }
+        .control-group select:focus {
+            border-color: #4ecdc4;
+            box-shadow: 0 0 10px rgba(78, 205, 196, 0.3);
+        }
+        .control-group select option {
+            background: #333;
+            color: white;
+        }
+        .value-display {
+            display: inline-block;
+            background: rgba(78, 205, 196, 0.2);
+            padding: 2px 8px;
+            border-radius: 12px;
+            font-size: 0.8em;
+            margin-left: 10px;
+            min-width: 40px;
+            text-align: center;
+        }
+        .generate-btn {
+            width: 100%;
+            padding: 15px;
+            background: linear-gradient(45deg, #ff6b6b, #4ecdc4);
+            border: none;
+            border-radius: 25px;
+            color: white;
+            font-size: 1.1em;
+            font-weight: bold;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+            margin-top: 10px;
+            box-shadow: 0 5px 15px rgba(0, 0, 0, 0.3);
+        }
+        .generate-btn:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 10px 25px rgba(0, 0, 0, 0.4);
+            filter: brightness(1.1);
+        }
+        .generate-btn:active {
+            transform: translateY(0);
+        }
+        .export-controls {
+            display: flex;
+            gap: 10px;
+            margin-top: 15px;
+        }
+        .export-btn {
+            flex: 1;
+            padding: 10px;
+            background: rgba(255, 255, 255, 0.1);
+            border: 1px solid rgba(255, 255, 255, 0.2);
+            border-radius: 15px;
+            color: white;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            font-size: 0.9em;
+        }
+        .export-btn:hover {
+            background: rgba(255, 255, 255, 0.2);
+            transform: translateY(-1px);
+        }
+        .stats {
+            background: rgba(0, 0, 0, 0.3);
+            padding: 15px;
+            border-radius: 10px;
+            margin-top: 20px;
+            font-size: 0.85em;
+            line-height: 1.4;
+        }
+        .loading {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            background: rgba(0, 0, 0, 0.8);
+            padding: 30px;
+            border-radius: 15px;
+            text-align: center;
+            z-index: 1000;
+            backdrop-filter: blur(10px);
+        }
+        .spinner {
+            border: 3px solid rgba(255, 255, 255, 0.3);
+            border-top: 3px solid #4ecdc4;
+            border-radius: 50%;
+            width: 40px;
+            height: 40px;
+            animation: spin 1s linear infinite;
+            margin: 0 auto 15px;
+        }
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+        .preset-buttons {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 10px;
+            margin-top: 15px;
+        }
+        .preset-btn {
+            padding: 8px;
+            background: rgba(255, 255, 255, 0.1);
+            border: 1px solid rgba(255, 255, 255, 0.2);
+            border-radius: 10px;
+            color: white;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            font-size: 0.8em;
+            text-align: center;
+        }
+        .preset-btn:hover {
+            background: rgba(255, 255, 255, 0.2);
+            transform: scale(1.05);
+        }
+        .info-tooltip {
+            position: relative;
+            display: inline-block;
+            cursor: help;
+            margin-left: 5px;
+            color: #4ecdc4;
+        }
+        .info-tooltip:hover::after {
+            content: attr(data-tooltip);
+            position: absolute;
+            bottom: 125%;
+            left: 50%;
+            transform: translateX(-50%);
+            background: rgba(0, 0, 0, 0.9);
+            color: white;
+            padding: 8px 12px;
+            border-radius: 8px;
+            font-size: 0.75em;
+            white-space: nowrap;
+            z-index: 1000;
+            box-shadow: 0 5px 15px rgba(0, 0, 0, 0.3);
+        }
+        .canvas-overlay {
+            position: absolute;
+            bottom: 20px;
+            left: 20px;
+            background: rgba(0, 0, 0, 0.7);
+            color: white;
+            padding: 15px;
+            border-radius: 10px;
+            backdrop-filter: blur(10px);
+            border: 1px solid rgba(255, 255, 255, 0.2);
+        }
+        .canvas-overlay h4 {
+            margin-bottom: 5px;
+            color: #4ecdc4;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="sidebar">
+            <div class="controls-section">
+                <h3>🎯 Asset Type</h3>
+                <div class="control-group">
+                    <label>Select Asset</label>
+                    <select id="assetType">
+                        <option value="terrain">🏔️ Terrain</option>
+                        <option value="tree">🌳 Tree (L-System)</option>
+                        <option value="building">🏢 Building</option>
+                        <option value="rock">🗿 Rock</option>
+                        <option value="city">🏙️ City</option>
+                    </select>
+                </div>
+            </div>
+            <!-- Terrain Controls -->
+            <div class="controls-section" id="terrainControls">
+                <h3>🏔️ Terrain Parameters</h3>
+                <div class="control-group">
+                    <label>Size <span class="info-tooltip" data-tooltip="Grid dimensions (larger = more detail)">ℹ️</span></label>
+                    <input type="range" id="terrainSize" min="20" max="100" value="50">
+                    <span class="value-display" id="terrainSizeValue">50</span>
+                </div>
+                <div class="control-group">
+                    <label>Scale <span class="info-tooltip" data-tooltip="Feature size (smaller = more detailed)">ℹ️</span></label>
+                    <input type="range" id="terrainScale" min="10" max="100" value="30">
+                    <span class="value-display" id="terrainScaleValue">30</span>
+                </div>
+                <div class="control-group">
+                    <label>Height <span class="info-tooltip" data-tooltip="Mountain height multiplier">ℹ️</span></label>
+                    <input type="range" id="terrainHeight" min="5" max="50" value="15">
+                    <span class="value-display" id="terrainHeightValue">15</span>
+                </div>
+                <div class="control-group">
+                    <label>Roughness <span class="info-tooltip" data-tooltip="Surface detail (higher = more jagged)">ℹ️</span></label>
+                    <input type="range" id="terrainRoughness" min="0.1" max="0.8" step="0.1" value="0.5">
+                    <span class="value-display" id="terrainRoughnessValue">0.5</span>
+                </div>
+                <div class="preset-buttons">
+                    <button class="preset-btn" onclick="setTerrainPreset('hills')">Rolling Hills</button>
+                    <button class="preset-btn" onclick="setTerrainPreset('mountains')">Sharp Mountains</button>
+                    <button class="preset-btn" onclick="setTerrainPreset('plains')">Flat Plains</button>
+                    <button class="preset-btn" onclick="setTerrainPreset('canyon')">Deep Canyon</button>
+                </div>
+            </div>
+            <!-- Tree Controls -->
+            <div class="controls-section" id="treeControls" style="display: none;">
+                <h3>🌳 Tree Parameters</h3>
+                <div class="control-group">
+                    <label>Iterations <span class="info-tooltip" data-tooltip="Branch generations (higher = more complex)">ℹ️</span></label>
+                    <input type="range" id="treeIterations" min="2" max="6" value="4">
+                    <span class="value-display" id="treeIterationsValue">4</span>
+                </div>
+                <div class="control-group">
+                    <label>Branch Angle <span class="info-tooltip" data-tooltip="Branching angle in degrees">ℹ️</span></label>
+                    <input type="range" id="treeBranchAngle" min="15" max="45" value="25">
+                    <span class="value-display" id="treeBranchAngleValue">25°</span>
+                </div>
+                <div class="control-group">
+                    <label>Trunk Height <span class="info-tooltip" data-tooltip="Initial trunk length">ℹ️</span></label>
+                    <input type="range" id="treeTrunkHeight" min="5" max="20" value="10">
+                    <span class="value-display" id="treeTrunkHeightValue">10</span>
+                </div>
+                <div class="control-group">
+                    <label>Branch Ratio <span class="info-tooltip" data-tooltip="Length reduction per generation">ℹ️</span></label>
+                    <input type="range" id="treeBranchRatio" min="0.5" max="0.9" step="0.1" value="0.7">
+                    <span class="value-display" id="treeBranchRatioValue">0.7</span>
+                </div>
+                <div class="preset-buttons">
+                    <button class="preset-btn" onclick="setTreePreset('oak')">Oak Tree</button>
+                    <button class="preset-btn" onclick="setTreePreset('pine')">Pine Tree</button>
+                    <button class="preset-btn" onclick="setTreePreset('willow')">Willow Tree</button>
+                    <button class="preset-btn" onclick="setTreePreset('bush')">Small Bush</button>
+                </div>
+            </div>
+            <!-- Building Controls -->
+            <div class="controls-section" id="buildingControls" style="display: none;">
+                <h3>🏢 Building Parameters</h3>
+                <div class="control-group">
+                    <label>Width <span class="info-tooltip" data-tooltip="Building base width">ℹ️</span></label>
+                    <input type="range" id="buildingWidth" min="5" max="20" value="10">
+                    <span class="value-display" id="buildingWidthValue">10</span>
+                </div>
+                <div class="control-group">
+                    <label>Depth <span class="info-tooltip" data-tooltip="Building base depth">ℹ️</span></label>
+                    <input type="range" id="buildingDepth" min="5" max="20" value="10">
+                    <span class="value-display" id="buildingDepthValue">10</span>
+                </div>
+                <div class="control-group">
+                    <label>Floors <span class="info-tooltip" data-tooltip="Number of floors">ℹ️</span></label>
+                    <input type="range" id="buildingFloors" min="1" max="20" value="5">
+                    <span class="value-display" id="buildingFloorsValue">5</span>
+                </div>
+                <div class="control-group">
+                    <label>Floor Height <span class="info-tooltip" data-tooltip="Height per floor">ℹ️</span></label>
+                    <input type="range" id="buildingFloorHeight" min="2.5" max="5" step="0.5" value="3">
+                    <span class="value-display" id="buildingFloorHeightValue">3</span>
+                </div>
+                <div class="preset-buttons">
+                    <button class="preset-btn" onclick="setBuildingPreset('house')">Small House</button>
+                    <button class="preset-btn" onclick="setBuildingPreset('office')">Office Building</button>
+                    <button class="preset-btn" onclick="setBuildingPreset('skyscraper')">Skyscraper</button>
+                    <button class="preset-btn" onclick="setBuildingPreset('warehouse')">Warehouse</button>
+                </div>
+            </div>
+            <!-- Rock Controls -->
+            <div class="controls-section" id="rockControls" style="display: none;">
+                <h3>🗿 Rock Parameters</h3>
+                <div class="control-group">
+                    <label>Size <span class="info-tooltip" data-tooltip="Base rock radius">ℹ️</span></label>
+                    <input type="range" id="rockSize" min="2" max="10" value="5">
+                    <span class="value-display" id="rockSizeValue">5</span>
+                </div>
+                <div class="control-group">
+                    <label>Roughness <span class="info-tooltip" data-tooltip="Surface irregularity">ℹ️</span></label>
+                    <input type="range" id="rockRoughness" min="0.1" max="0.8" step="0.1" value="0.3">
+                    <span class="value-display" id="rockRoughnessValue">0.3</span>
+                </div>
+                <div class="control-group">
+                    <label>Detail Level <span class="info-tooltip" data-tooltip="Mesh subdivision level">ℹ️</span></label>
+                    <input type="range" id="rockDetail" min="1" max="4" value="2">
+                    <span class="value-display" id="rockDetailValue">2</span>
+                </div>
+                <div class="preset-buttons">
+                    <button class="preset-btn" onclick="setRockPreset('smooth')">Smooth Boulder</button>
+                    <button class="preset-btn" onclick="setRockPreset('jagged')">Jagged Rock</button>
+                    <button class="preset-btn" onclick="setRockPreset('pebble')">Small Pebble</button>
+                    <button class="preset-btn" onclick="setRockPreset('cliff')">Cliff Face</button>
+                </div>
+            </div>
+            <!-- City Controls -->
+            <div class="controls-section" id="cityControls" style="display: none;">
+                <h3>🏙️ City Parameters</h3>
+                <div class="control-group">
+                    <label>City Size <span class="info-tooltip" data-tooltip="Grid dimensions">ℹ️</span></label>
+                    <input type="range" id="citySize" min="20" max="80" value="40">
+                    <span class="value-display" id="citySizeValue">40</span>
+                </div>
+                <div class="control-group">
+                    <label>Building Density <span class="info-tooltip" data-tooltip="Percentage of lots with buildings">ℹ️</span></label>
+                    <input type="range" id="cityDensity" min="0.1" max="0.8" step="0.1" value="0.4">
+                    <span class="value-display" id="cityDensityValue">40%</span>
+                </div>
+                <div class="preset-buttons">
+                    <button class="preset-btn" onclick="setCityPreset('suburban')">Suburban</button>
+                    <button class="preset-btn" onclick="setCityPreset('downtown')">Downtown</button>
+                    <button class="preset-btn" onclick="setCityPreset('village')">Small Village</button>
+                    <button class="preset-btn" onclick="setCityPreset('metropolis')">Metropolis</button>
+                </div>
+            </div>
+            <button class="generate-btn" onclick="generateAsset()">🚀 Generate Asset</button>
+            <div class="export-controls">
+                <button class="export-btn" onclick="exportAsset('obj')">📦 Export OBJ</button>
+                <button class="export-btn" onclick="exportAsset('stl')">🖨️ Export STL</button>
+                <button class="export-btn" onclick="randomizeParameters()">🎲 Random</button>
+            </div>
+            <div class="stats" id="assetStats">
+                <strong>Asset Statistics:</strong><br>
+                Vertices: 0<br>
+                Faces: 0<br>
+                Generation Time: 0ms<br>
+                Asset Type: None
+            </div>
+        </div>
+        <div class="main-content">
+            <div class="header">
+                <h1>Procedural 3D Asset Generator</h1>
+                <p>Create infinite variations of 3D assets with real-time parameter control</p>
+            </div>
+            <div class="canvas-container">
+                <canvas id="threejs-canvas"></canvas>
+                <div class="canvas-overlay">
+                    <h4>Controls:</h4>
+                    <p>• Mouse: Rotate view</p>
+                    <p>• Scroll: Zoom in/out</p>
+                    <p>• Asset auto-rotates</p>
+                </div>
+                <div class="loading" id="loadingIndicator" style="display: none;">
+                    <div class="spinner"></div>
+                    <p>Generating 3D Asset...</p>
+                </div>
+            </div>
+        </div>
+    </div>
+    <script>
+        // Three.js scene setup
+        let scene, camera, renderer, controls;
+        let currentMesh = null;
+        let currentAssetType = 'terrain';
+        // Initialize Three.js
+        function initThreeJS() {
+            const canvas = document.getElementById('threejs-canvas');
+            const container = canvas.parentElement;
+            // Scene
+            scene = new THREE.Scene();
+            scene.background = new THREE.Color(0x303030);
+            scene.fog = new THREE.Fog(0x303030, 100, 300);
+            // Camera
+            camera = new THREE.PerspectiveCamera(75, container.clientWidth / container.clientHeight, 0.1, 1000);
+            camera.position.set(30, 20, 30);
+            // Renderer
+            renderer = new THREE.WebGLRenderer({ 
+                canvas: canvas, 
+                antialias: true,
+                alpha: false
+            });
+            renderer.setSize(container.clientWidth, container.clientHeight);
+            renderer.setPixelRatio(window.devicePixelRatio);
+            renderer.shadowMap.enabled = true;
+            renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+            renderer.setClearColor(0x303030, 1);
+            // Lighting setup
+            const ambientLight = new THREE.AmbientLight(0x404040, 0.8);
+            scene.add(ambientLight);
+            const directionalLight = new THREE.DirectionalLight(0xffffff, 1.2);
+            directionalLight.position.set(50, 50, 50);
+            directionalLight.castShadow = true;
+            directionalLight.shadow.mapSize.width = 2048;
+            directionalLight.shadow.mapSize.height = 2048;
+            directionalLight.shadow.camera.near = 0.5;
+            directionalLight.shadow.camera.far = 500;
+            scene.add(directionalLight);
+            // Additional fill lights for better illumination
+            const fillLight1 = new THREE.DirectionalLight(0x4ecdc4, 0.4);
+            fillLight1.position.set(-30, 20, -30);
+            scene.add(fillLight1);
+            const fillLight2 = new THREE.DirectionalLight(0xff6b6b, 0.4);
+            fillLight2.position.set(30, 20, 30);
+            scene.add(fillLight2);
+            // Point lights for dramatic effect
+            const pointLight1 = new THREE.PointLight(0x4ecdc4, 0.6, 150);
+            pointLight1.position.set(-40, 40, -40);
+            scene.add(pointLight1);
+            const pointLight2 = new THREE.PointLight(0xff6b6b, 0.6, 150);
+            pointLight2.position.set(40, 40, 40);
+            scene.add(pointLight2);
+            // Add a subtle grid helper
+            const gridHelper = new THREE.GridHelper(100, 50, 0x444444, 0x444444);
+            gridHelper.material.opacity = 0.3;
+            gridHelper.material.transparent = true;
+            scene.add(gridHelper);
+            // Controls (simple mouse controls)
+            setupControls();
+            // Handle window resize
+            window.addEventListener('resize', onWindowResize);
+            // Start render loop
+            animate();
+        }
+        function setupControls() {
+            let isMouseDown = false;
+            let mouseX = 0;
+            let mouseY = 0;
+            let targetRotationX = 0;
+            let targetRotationY = 0;
+            let currentRotationX = 0;
+            let currentRotationY = 0;
+            const canvas = document.getElementById('threejs-canvas');
+            canvas.addEventListener('mousedown', (event) => {
+                isMouseDown = true;
+                mouseX = event.clientX;
+                mouseY = event.clientY;
+            });
+            canvas.addEventListener('mousemove', (event) => {
+                if (isMouseDown) {
+                    const deltaX = event.clientX - mouseX;
+                    const deltaY = event.clientY - mouseY;
+                    targetRotationX += deltaY * 0.01;
+                    targetRotationY += deltaX * 0.01;
+                    mouseX = event.clientX;
+                    mouseY = event.clientY;
+                }
+            });
+            canvas.addEventListener('mouseup', () => {
+                isMouseDown = false;
+            });
+            canvas.addEventListener('wheel', (event) => {
+                event.preventDefault();
+                const zoomSpeed = 0.001;
+                const zoomFactor = 1 + event.deltaY * zoomSpeed;
+                camera.position.multiplyScalar(zoomFactor);
+                // Limit zoom
+                const distance = camera.position.length();
+                if (distance < 10) camera.position.normalize().multiplyScalar(10);
+                if (distance > 200) camera.position.normalize().multiplyScalar(200);
+            });
+            // Smooth camera rotation
+            function updateCamera() {
+                currentRotationX += (targetRotationX - currentRotationX) * 0.05;
+                currentRotationY += (targetRotationY - currentRotationY) * 0.05;
+                // Clamp vertical rotation
+                currentRotationX = Math.max(-Math.PI/2, Math.min(Math.PI/2, currentRotationX));
+                const radius = camera.position.length();
+                camera.position.x = radius * Math.sin(currentRotationY) * Math.cos(currentRotationX);
+                camera.position.y = radius * Math.sin(currentRotationX);
+                camera.position.z = radius * Math.cos(currentRotationY) * Math.cos(currentRotationX);
+                camera.lookAt(0, 0, 0);
+                requestAnimationFrame(updateCamera);
+            }
+            updateCamera();
+        }
+        function onWindowResize() {
+            const container = document.getElementById('threejs-canvas').parentElement;
+            camera.aspect = container.clientWidth / container.clientHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(container.clientWidth, container.clientHeight);
+        }
+        function animate() {
+            requestAnimationFrame(animate);
+            // Rotate current mesh slowly
+            if (currentMesh) {
+                currentMesh.rotation.y += 0.005;
+            }
+            renderer.render(scene, camera);
+        }
+        // Asset generation functions
+        class PerlinNoise {
+            constructor(seed = 0) {
+                this.seed = seed;
+                this.p = [];
+                for (let i = 0; i < 256; i++) {
+                    this.p[i] = Math.floor(Math.random() * 256);
+                }
+                this.p = this.p.concat(this.p);
+            }
+            fade(t) {
+                return t * t * t * (t * (t * 6 - 15) + 10);
+            }
+            lerp(a, b, t) {
+                return a + t * (b - a);
+            }
+            grad(hash, x, y, z = 0) {
+                const h = hash & 15;
+                const u = h < 8 ? x : y;
+                const v = h < 4 ? y : (h === 12 || h === 14 ? x : z);
+                return ((h & 1) === 0 ? u : -u) + ((h & 2) === 0 ? v : -v);
+            }
+            noise2d(x, y) {
+                const X = Math.floor(x) & 255;
+                const Y = Math.floor(y) & 255;
+                x -= Math.floor(x);
+                y -= Math.floor(y);
+                const u = this.fade(x);
+                const v = this.fade(y);
+                const A = this.p[X] + Y;
+                const B = this.p[X + 1] + Y;
+                return this.lerp(
+                    this.lerp(this.grad(this.p[A], x, y), this.grad(this.p[B], x - 1, y), u),
+                    this.lerp(this.grad(this.p[A + 1], x, y - 1), this.grad(this.p[B + 1], x - 1, y - 1), u),
+                    v
+                );
+            }
+            octaveNoise2d(x, y, octaves = 4, persistence = 0.5, lacunarity = 2.0) {
+                let value = 0;
+                let amplitude = 1;
+                let frequency = 1;
+                let maxValue = 0;
+                for (let i = 0; i < octaves; i++) {
+                    value += this.noise2d(x * frequency, y * frequency) * amplitude;
+                    maxValue += amplitude;
+                    amplitude *= persistence;
+                    frequency *= lacunarity;
+                }
+                return value / maxValue;
+            }
+            // Added missing 3D noise functions
+            noise3d(x, y, z) {
+                const X = Math.floor(x) & 255;
+                const Y = Math.floor(y) & 255;
+                const Z = Math.floor(z) & 255;
+                x -= Math.floor(x);
+                y -= Math.floor(y);
+                z -= Math.floor(z);
+                const u = this.fade(x);
+                const v = this.fade(y);
+                const w = this.fade(z);
+                const A = this.p[X] + Y;
+                const AA = this.p[A] + Z;
+                const AB = this.p[A + 1] + Z;
+                const B = this.p[X + 1] + Y;
+                const BA = this.p[B] + Z;
+                const BB = this.p[B + 1] + Z;
+                return this.lerp(
+                    this.lerp(
+                        this.lerp(this.grad(this.p[AA], x, y, z), this.grad(this.p[BA], x - 1, y, z), u),
+                        this.lerp(this.grad(this.p[AB], x, y - 1, z), this.grad(this.p[BB], x - 1, y - 1, z), u),
+                        v
+                    ),
+                    this.lerp(
+                        this.lerp(this.grad(this.p[AA + 1], x, y, z - 1), this.grad(this.p[BA + 1], x - 1, y, z - 1), u),
+                        this.lerp(this.grad(this.p[AB + 1], x, y - 1, z - 1), this.grad(this.p[BB + 1], x - 1, y - 1, z - 1), u),
+                        v
+                    ),
+                    w
+                );
+            }
+            octaveNoise3d(x, y, z, octaves = 4, persistence = 0.5, lacunarity = 2.0) {
+                let value = 0;
+                let amplitude = 1;
+                let frequency = 1;
+                let maxValue = 0;
+                for (let i = 0; i < octaves; i++) {
+                    value += this.noise3d(x * frequency, y * frequency, z * frequency) * amplitude;
+                    maxValue += amplitude;
+                    amplitude *= persistence;
+                    frequency *= lacunarity;
+                }
+                return value / maxValue;
+            }
+        }
+        
+        function generateTerrain(params) {
+            const noise = new PerlinNoise(Math.random() * 1000);
+            // Create plane geometry with appropriate subdivisions
+            const geometry = new THREE.PlaneGeometry(100, 100, params.size - 1, params.size - 1);
+            const vertices = geometry.attributes.position.array;
+            
+            // Apply height displacement based on noise
+            for (let i = 0; i < vertices.length; i += 3) {
+                const x = vertices[i];
+                const z = vertices[i + 2];
+                
+                // Use 2D noise to determine height
+                const height = noise.octaveNoise2d(
+                    x / params.scale, 
+                    z / params.scale, 
+                    6, 
+                    params.roughness, 
+                    2.0
+                ) * params.height;
+                
+                vertices[i + 1] = height;
+            }
+            
+            geometry.attributes.position.needsUpdate = true;
+            geometry.computeVertexNormals();
+            
+            // Create material with vertex colors based on height
+            const material = new THREE.MeshLambertMaterial({
+                vertexColors: true,
+                wireframe: false
+            });
+            
+            // Add colors based on height for better visual distinction
+            const colors = [];
+            for (let i = 0; i < vertices.length; i += 3) {
+                const height = vertices[i + 1];
+                const normalizedHeight = (height + params.height) / (2 * params.height);
+                
+                if (normalizedHeight < 0.3) {
+                    colors.push(0.2, 0.4, 0.8); // Water blue
+                } else if (normalizedHeight < 0.5) {
+                    colors.push(0.8, 0.8, 0.4); // Sand
+                } else if (normalizedHeight < 0.7) {
+                    colors.push(0.2, 0.7, 0.2); // Grass
+                } else {
+                    colors.push(0.6, 0.6, 0.6); // Rock
+                }
+            }
+            
+            geometry.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+            const mesh = new THREE.Mesh(geometry, material);
+            mesh.rotation.x = -Math.PI / 2; // Make it horizontal
+            mesh.receiveShadow = true;
+            mesh.castShadow = true;
+            
+            return {
+                mesh: mesh,
+                vertices: vertices.length / 3,
+                faces: geometry.index ? geometry.index.count / 3 : (vertices.length / 3) / 3
+            };
+        }
+        
+        function generateTree(params) {
+            const group = new THREE.Group();
+            const branches = [];
+            // L-System generation
+            let axiom = "F";
+            const rules = { 'F': 'F[+F]F[-F][F]' };
+            let current = axiom;
+            for (let i = 0; i < params.iterations; i++) {
+                let next = "";
+                for (let char of current) {
+                    next += rules[char] || char;
+                }
+                current = next;
+            }
+            // Interpret L-System
+            const stack = [];
+            let position = new THREE.Vector3(0, 0, 0);
+            let direction = new THREE.Vector3(0, 1, 0);
+            let length = params.trunkHeight;
+            let thickness = 1.0;
+            for (let char of current) {
+                if (char === 'F') {
+                    const newPosition = position.clone().add(direction.clone().multiplyScalar(length));
+                    // Create branch geometry
+                    const geometry = new THREE.CylinderGeometry(
+                        thickness * 0.3, thickness * 0.5, length, 6
+                    );
+                    const material = new THREE.MeshLambertMaterial({ 
+                        color: new THREE.Color().setHSL(0.1, 0.6, 0.3) 
+                    });
+                    const branch = new THREE.Mesh(geometry, material);
+                    // Position branch
+                    branch.position.copy(position.clone().add(direction.clone().multiplyScalar(length / 2)));
+                    branch.lookAt(newPosition);
+                    branch.rotateX(Math.PI / 2);
+                    branch.castShadow = true;
+                    group.add(branch);
+                    branches.push(branch);
+                    position = newPosition;
+                    length *= params.branchRatio;
+                    thickness *= 0.8;
+                } else if (char === '+') {
+                    direction.applyAxisAngle(new THREE.Vector3(0, 0, 1), 
+                        THREE.MathUtils.degToRad(params.angle + (Math.random() - 0.5) * 10));
+                } else if (char === '-') {
+                    direction.applyAxisAngle(new THREE.Vector3(0, 0, 1), 
+                        THREE.MathUtils.degToRad(-params.angle + (Math.random() - 0.5) * 10));
+                } else if (char === '[') {
+                    stack.push({
+                        position: position.clone(),
+                        direction: direction.clone(),
+                        length: length,
+                        thickness: thickness
+                    });
+                } else if (char === ']') {
+                    if (stack.length > 0) {
+                        const state = stack.pop();
+                        position = state.position;
+                        direction = state.direction;
+                        length = state.length;
+                        thickness = state.thickness;
+                    }
+                }
+            }
+            // Add leaves
+            const leafMaterial = new THREE.MeshLambertMaterial({ 
+                color: new THREE.Color().setHSL(0.3, 0.7, 0.4) 
+            });
+            branches.forEach(branch => {
+                if (Math.random() < 0.3) {
+                    const leafGeometry = new THREE.SphereGeometry(0.5, 8, 6);
+                    const leaf = new THREE.Mesh(leafGeometry, leafMaterial);
+                    leaf.position.copy(branch.position);
+                    leaf.position.y += 1;
+                    leaf.castShadow = true;
+                    group.add(leaf);
+                }
+            });
+            return {
+                mesh: group,
+                vertices: branches.length * 12,
+                faces: branches.length * 12
+            };
+        }
+        
+        function generateBuilding(params) {
+            const group = new THREE.Group();
+            let totalVertices = 0;
+            let totalFaces = 0;
+            // Main building structure
+            const buildingGeometry = new THREE.BoxGeometry(
+                params.width, 
+                params.floors * params.floorHeight, 
+                params.depth
+            );
+            const buildingMaterial = new THREE.MeshLambertMaterial({ 
+                color: 0x888888 
+            });
+            const building = new THREE.Mesh(buildingGeometry, buildingMaterial);
+            building.position.y = (params.floors * params.floorHeight) / 2;
+            building.castShadow = true;
+            building.receiveShadow = true;
+            group.add(building);
+            totalVertices += buildingGeometry.attributes.position.count;
+            totalFaces += 12; // Box has 12 faces
+            
+            // Add windows
+            const windowMaterial = new THREE.MeshLambertMaterial({ 
+                color: 0x87CEEB,
+                transparent: true,
+                opacity: 0.8
+            });
+            for (let floor = 0; floor < params.floors; floor++) {
+                const y = floor * params.floorHeight + params.floorHeight / 2;
+                // Front and back windows
+                for (let side of [-1, 1]) {
+                    for (let i = 0; i < Math.floor(params.width / 3); i++) {
+                        if (Math.random() < 0.7) {
+                            const windowGeometry = new THREE.PlaneGeometry(1.2, 1.5);
+                            const window = new THREE.Mesh(windowGeometry, windowMaterial);
+                            window.position.set(
+                                -params.width/2 + (i + 1) * 2.5,
+                                y,
+                                side * (params.depth/2 + 0.01)
+                            );
+                            if (side === 1) window.rotation.y = Math.PI;
+                            group.add(window);
+                            totalVertices += 4;
+                            totalFaces += 2;
+                        }
+                    }
+                }
+            }
+            return {
+                mesh: group,
+                vertices: totalVertices,
+                faces: totalFaces
+            };
+        }
+        
+        function generateRock(params) {
+            // Create icosphere with specified detail level
+            const geometry = new THREE.IcosahedronGeometry(params.size, params.detail);
+            const vertices = geometry.attributes.position.array;
+            
+            // Add noise displacement using 3D noise for better rock-like distortion
+            const noise = new PerlinNoise(Math.random() * 1000);
+            
+            for (let i = 0; i < vertices.length; i += 3) {
+                const x = vertices[i];
+                const y = vertices[i + 1];
+                const z = vertices[i + 2];
+                
+                // Use 3D noise to displace vertices radially
+                const noiseValue = noise.octaveNoise3d(
+                    x * 0.1, 
+                    y * 0.1, 
+                    z * 0.1, 
+                    4, 
+                    0.5, 
+                    2.0
+                );
+                
+                // Apply displacement based on noise value
+                // This creates a more natural, uneven rock surface
+                const displacement = 1.0 + (noiseValue * params.roughness * 0.5);
+                
+                // Scale the vertex position outward/inward based on displacement
+                vertices[i] *= displacement;
+                vertices[i + 1] *= displacement;
+                vertices[i + 2] *= displacement;
+            }
+            
+            geometry.attributes.position.needsUpdate = true;
+            geometry.computeVertexNormals();
+            
+            // Create material with appropriate color
+            const material = new THREE.MeshLambertMaterial({ 
+                color: 0x8B7D6B,
+                flatShading: true 
+            });
+            
+            const mesh = new THREE.Mesh(geometry, material);
+            mesh.castShadow = true;
+            mesh.receiveShadow = true;
+            
+            return {
+                mesh: mesh,
+                vertices: vertices.length / 3,
+                faces: geometry.index.count / 3
+            };
+        }
+        
+        function generateCity(params) {
+            const group = new THREE.Group();
+            let totalVertices = 0;
+            let totalFaces = 0;
+            let buildingCount = 0;
+            // Generate buildings
+            const gridSize = 8;
+            for (let x = -params.size/2; x < params.size/2; x += gridSize) {
+                for (let z = -params.size/2; z < params.size/2; z += gridSize) {
+                    if (Math.random() < params.density) {
+                        const buildingParams = {
+                            width: Math.random() * 6 + 4,
+                            depth: Math.random() * 6 + 4,
+                            floors: Math.floor(Math.random() * 8) + 2,
+                            floorHeight: 3
+                        };
+                        const buildingResult = generateBuilding(buildingParams);
+                        buildingResult.mesh.position.set(
+                            x + (Math.random() - 0.5) * 4,
+                            0,
+                            z + (Math.random() - 0.5) * 4
+                        );
+                        group.add(buildingResult.mesh);
+                        totalVertices += buildingResult.vertices;
+                        totalFaces += buildingResult.faces;
+                        buildingCount++;
+                    }
+                }
+            }
+            // Add roads
+            const roadMaterial = new THREE.MeshLambertMaterial({ color: 0x333333 });
+            // Horizontal roads
+            for (let z = -params.size/2; z < params.size/2; z += 15) {
+                const roadGeometry = new THREE.PlaneGeometry(params.size, 2);
+                const road = new THREE.Mesh(roadGeometry, roadMaterial);
+                road.rotation.x = -Math.PI / 2;
+                road.position.set(0, 0.01, z);
+                road.receiveShadow = true;
+                group.add(road);
+                totalVertices += 4;
+                totalFaces += 2;
+            }
+            // Vertical roads
+            for (let x = -params.size/2; x < params.size/2; x += 15) {
+                const roadGeometry = new THREE.PlaneGeometry(2, params.size);
+                const road = new THREE.Mesh(roadGeometry, roadMaterial);
+                road.rotation.x = -Math.PI / 2;
+                road.position.set(x, 0.01, 0);
+                road.receiveShadow = true;
+                group.add(road);
+                totalVertices += 4;
+                totalFaces += 2;
+            }
+            return {
+                mesh: group,
+                vertices: totalVertices,
+                faces: totalFaces,
+                buildingCount: buildingCount
+            };
+        }
+        
+        // UI Event Handlers
+        document.getElementById('assetType').addEventListener('change', function() {
+            currentAssetType = this.value;
+            showControls(this.value);
+        });
+        
+        function showControls(assetType) {
+            // Hide all controls
+            const controlSections = ['terrainControls', 'treeControls', 'buildingControls', 'rockControls', 'cityControls'];
+            controlSections.forEach(id => {
+                document.getElementById(id).style.display = 'none';
+            });
+            // Show current controls
+            document.getElementById(assetType + 'Controls').style.display = 'block';
+        }
+        
+        // Update value displays
+        function updateValueDisplays() {
+            const sliders = document.querySelectorAll('input[type="range"]');
+            sliders.forEach(slider => {
+                const valueDisplay = document.getElementById(slider.id + 'Value');
+                if (valueDisplay) {
+                    let value = slider.value;
+                    if (slider.id.includes('Density')) {
+                        value = Math.round(value * 100) + '%';
+                    } else if (slider.id.includes('Angle')) {
+                        value += '°';
+                    }
+                    valueDisplay.textContent = value;
+                }
+            });
+        }
+        
+        // Add event listeners to all sliders
+        document.querySelectorAll('input[type="range"]').forEach(slider => {
+            slider.addEventListener('input', updateValueDisplays);
+        });
+        
+        // Generate asset function
+        function generateAsset() {
+            const loadingIndicator = document.getElementById('loadingIndicator');
+            loadingIndicator.style.display = 'block';
+            setTimeout(() => {
+                const startTime = performance.now();
+                // Remove current mesh
+                if (currentMesh) {
+                    scene.remove(currentMesh);
+                }
+                let result;
+                switch (currentAssetType) {
+                    case 'terrain':
+                        result = generateTerrain({
+                            size: parseInt(document.getElementById('terrainSize').value),
+                            scale: parseFloat(document.getElementById('terrainScale').value),
+                            height: parseFloat(document.getElementById('terrainHeight').value),
+                            roughness: parseFloat(document.getElementById('terrainRoughness').value)
+                        });
+                        break;
+                    case 'tree':
+                        result = generateTree({
+                            iterations: parseInt(document.getElementById('treeIterations').value),
+                            angle: parseFloat(document.getElementById('treeBranchAngle').value),
+                            trunkHeight: parseFloat(document.getElementById('treeTrunkHeight').value),
+                            branchRatio: parseFloat(document.getElementById('treeBranchRatio').value)
+                        });
+                        break;
+                    case 'building':
+                        result = generateBuilding({
+                            width: parseFloat(document.getElementById('buildingWidth').value),
+                            depth: parseFloat(document.getElementById('buildingDepth').value),
+                            floors: parseInt(document.getElementById('buildingFloors').value),
+                            floorHeight: parseFloat(document.getElementById('buildingFloorHeight').value)
+                        });
+                        break;
+                    case 'rock':
+                        result = generateRock({
+                            size: parseFloat(document.getElementById('rockSize').value),
+                            roughness: parseFloat(document.getElementById('rockRoughness').value),
+                            detail: parseInt(document.getElementById('rockDetail').value)
+                        });
+                        break;
+                    case 'city':
+                        result = generateCity({
+                            size: parseInt(document.getElementById('citySize').value),
+                            density: parseFloat(document.getElementById('cityDensity').value)
+                        });
+                        break;
+                }
+                currentMesh = result.mesh;
+                scene.add(currentMesh);
+                
+                // Update camera position based on asset type
+                const distance = currentAssetType === 'city' ? 80 : currentAssetType === 'terrain' ? 60 : 30;
+                camera.position.set(distance * 0.7, distance * 0.5, distance * 0.7);
+                camera.lookAt(0, 0, 0);
+                
+                // Update stats
+                const generationTime = performance.now() - startTime;
+                const stats = document.getElementById('assetStats');
+                stats.innerHTML = `
+                    <strong>Asset Statistics:</strong><br>
+                    Vertices: ${result.vertices.toLocaleString()}<br>
+                    Faces: ${result.faces.toLocaleString()}<br>
+                    Generation Time: ${Math.round(generationTime)}ms<br>
+                    Asset Type: ${currentAssetType.charAt(0).toUpperCase() + currentAssetType.slice(1)}
+                    ${result.buildingCount ? '<br>Buildings: ' + result.buildingCount : ''}
+                `;
+                loadingIndicator.style.display = 'none';
+            }, 100);
+        }
+        
+        // Preset functions
+        function setTerrainPreset(preset) {
+            const presets = {
+                hills: { size: 50, scale: 40, height: 10, roughness: 0.4 },
+                mountains: { size: 70, scale: 20, height: 35, roughness: 0.7 },
+                plains: { size: 60, scale: 80, height: 3, roughness: 0.2 },
+                canyon: { size: 50, scale: 25, height: 25, roughness: 0.6 }
+            };
+            const params = presets[preset];
+            document.getElementById('terrainSize').value = params.size;
+            document.getElementById('terrainScale').value = params.scale;
+            document.getElementById('terrainHeight').value = params.height;
+            document.getElementById('terrainRoughness').value = params.roughness;
+            updateValueDisplays();
+            generateAsset();
+        }
+        
+        function setTreePreset(preset) {
+            const presets = {
+                oak: { iterations: 4, angle: 25, trunkHeight: 12, branchRatio: 0.7 },
+                pine: { iterations: 5, angle: 15, trunkHeight: 15, branchRatio: 0.8 },
+                willow: { iterations: 4, angle: 35, trunkHeight: 10, branchRatio: 0.6 },
+                bush: { iterations: 3, angle: 30, trunkHeight: 6, branchRatio: 0.5 }
+            };
+            const params = presets[preset];
+            document.getElementById('treeIterations').value = params.iterations;
+            document.getElementById('treeBranchAngle').value = params.angle;
+            document.getElementById('treeTrunkHeight').value = params.trunkHeight;
+            document.getElementById('treeBranchRatio').value = params.branchRatio;
+            updateValueDisplays();
+            generateAsset();
+        }
+        
+        function setBuildingPreset(preset) {
+            const presets = {
+                house: { width: 8, depth: 10, floors: 2, floorHeight: 3 },
+                office: { width: 15, depth: 12, floors: 8, floorHeight: 3.5 },
+                skyscraper: { width: 12, depth: 12, floors: 20, floorHeight: 3 },
+                warehouse: { width: 20, depth: 15, floors: 1, floorHeight: 8 }
+            };
+            const params = presets[preset];
+            document.getElementById('buildingWidth').value = params.width;
+            document.getElementById('buildingDepth').value = params.depth;
+            document.getElementById('buildingFloors').value = params.floors;
+            document.getElementById('buildingFloorHeight').value = params.floorHeight;
+            updateValueDisplays();
+            generateAsset();
+        }
+        
+        function setRockPreset(preset) {
+            const presets = {
+                smooth: { size: 4, roughness: 0.1, detail: 1 },
+                jagged: { size: 6, roughness: 0.6, detail: 3 },
+                pebble: { size: 2, roughness: 0.3, detail: 1 },
+                cliff: { size: 8, roughness: 0.8, detail: 2 }
+            };
+            const params = presets[preset];
+            document.getElementById('rockSize').value = params.size;
+            document.getElementById('rockRoughness').value = params.roughness;
+            document.getElementById('rockDetail').value = params.detail;
+            updateValueDisplays();
+            generateAsset();
+        }
+        
+        function setCityPreset(preset) {
+            const presets = {
+                suburban: { size: 40, density: 0.3 },
+                downtown: { size: 60, density: 0.7 },
+                village: { size: 30, density: 0.2 },
+                metropolis: { size: 80, density: 0.6 }
+            };
+            const params = presets[preset];
+            document.getElementById('citySize').value = params.size;
+            document.getElementById('cityDensity').value = params.density;
+            updateValueDisplays();
+            generateAsset();
+        }
+        
+        function randomizeParameters() {
+            switch (currentAssetType) {
+                case 'terrain':
+                    document.getElementById('terrainSize').value = Math.floor(Math.random() * 60) + 30;
+                    document.getElementById('terrainScale').value = Math.floor(Math.random() * 60) + 20;
+                    document.getElementById('terrainHeight').value = Math.floor(Math.random() * 35) + 10;
+                    document.getElementById('terrainRoughness').value = (Math.random() * 0.6 + 0.2).toFixed(1);
+                    break;
+                case 'tree':
+                    document.getElementById('treeIterations').value = Math.floor(Math.random() * 4) + 3;
+                    document.getElementById('treeBranchAngle').value = Math.floor(Math.random() * 25) + 20;
+                    document.getElementById('treeTrunkHeight').value = Math.floor(Math.random() * 12) + 8;
+                    document.getElementById('treeBranchRatio').value = (Math.random() * 0.3 + 0.5).toFixed(1);
+                    break;
+                case 'building':
+                    document.getElementById('buildingWidth').value = Math.floor(Math.random() * 15) + 5;
+                    document.getElementById('buildingDepth').value = Math.floor(Math.random() * 15) + 5;
+                    document.getElementById('buildingFloors').value = Math.floor(Math.random() * 15) + 3;
+                    document.getElementById('buildingFloorHeight').value = (Math.random() * 2 + 2.5).toFixed(1);
+                    break;
+                case 'rock':
+                    document.getElementById('rockSize').value = Math.floor(Math.random() * 8) + 3;
+                    document.getElementById('rockRoughness').value = (Math.random() * 0.6 + 0.2).toFixed(1);
+                    document.getElementById('rockDetail').value = Math.floor(Math.random() * 3) + 1;
+                    break;
+                case 'city':
+                    document.getElementById('citySize').value = Math.floor(Math.random() * 50) + 30;
+                    document.getElementById('cityDensity').value = (Math.random() * 0.6 + 0.2).toFixed(1);
+                    break;
+            }
+            updateValueDisplays();
+            generateAsset();
+        }
+        
+        function exportAsset(format) {
+            if (!currentMesh) {
+                alert('Generate an asset first!');
+                return;
+            }
+            // This would typically involve converting the Three.js mesh to the desired format
+            // For demo purposes, we'll just show an alert
+            alert(`Exporting ${currentAssetType} as ${format.toUpperCase()} format would happen here. In a full implementation, this would convert the Three.js mesh to the selected format and download it.`);
+        }
+        
+        // Initialize everything
+        window.addEventListener('load', () => {
+            initThreeJS();
+            updateValueDisplays();
+            generateAsset(); // Generate initial terrain
+        });
+    </script>
+<script>(function(){function c(){var b=a.contentDocument||a.contentWindow.document;if(b){var d=b.createElement('script');d.innerHTML="window.__CF$cv$params={r:'97f32e0ffbe2ed35',t:'MTc1Nzg4NzQ2NS4wMDAwMDA='};var a=document.createElement('script');a.nonce='';a.src='/cdn-cgi/challenge-platform/scripts/jsd/main.js';document.getElementsByTagName('head')[0].appendChild(a);";b.getElementsByTagName('head')[0].appendChild(d)}}if(document.body){var a=document.createElement('iframe');a.height=1;a.width=1;a.style.position='absolute';a.style.top=0;a.style.left=0;a.style.border='none';a.style.visibility='hidden';document.body.appendChild(a);if('loading'!==document.readyState)c();else if(window.addEventListener)document.addEventListener('DOMContentLoaded',c);else{var e=document.onreadystatechange||function(){};document.onreadystatechange=function(b){e(b);'loading'!==document.readyState&&(document.onreadystatechange=e,c())}}}})();</script></body>
+</html>
